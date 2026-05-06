@@ -26,6 +26,17 @@ describe('Client Credentials Flow', () => {
     );
     expect(status).toBe(200);
     expect(body.access_token).toBeDefined();
+    expect(body.token_type).toBe('Bearer');
+  });
+
+  it('never returns id_token (pure OAuth2 — no user context)', async () => {
+    const { body } = await performClientCredentials(
+      tokenEndpoint,
+      'my-backend',
+      'backend-secret',
+      'read:users',
+    );
+    expect(body.id_token).toBeUndefined();
   });
 
   it('rejects invalid client_secret', async () => {
