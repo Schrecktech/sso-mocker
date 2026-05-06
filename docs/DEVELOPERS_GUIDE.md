@@ -4,7 +4,7 @@ How to integrate SSO Mocker into your app and test suites.
 
 ## Prerequisites
 
-- Your app uses an OIDC client library (e.g., `openid-client`, `next-auth`, `passport-openidconnect`, `oidc-client-ts`)
+- Your app uses an OAuth2 or OIDC client library (e.g., `openid-client`, `next-auth`, `passport-openidconnect`, `oidc-client-ts`, or any generic OAuth2 client)
 - Node.js 22+ (for npx usage) or Docker
 
 ## Connecting Your App
@@ -38,6 +38,61 @@ const issuerUrl = process.env.OIDC_ISSUER || 'http://localhost:9090';
 ```
 
 In production, set `OIDC_ISSUER` to your real IdP. In dev/CI, it points to SSO Mocker.
+
+## OAuth2 vs OIDC Modes
+
+SSO Mocker works as both a pure OAuth2 authorization server and a full OIDC provider. The behavior depends on whether you include `openid` in your scope parameter:
+
+| Scope includes `openid` | Mode | Token response |
+|---|---|---|
+| Yes (`openid profile email`) | OIDC | `access_token` + `id_token` |
+| No (`profile email` or custom scopes) | Pure OAuth2 | `access_token` only |
+
+### Pure OAuth2 Example (Authorization Code + PKCE)
+
+If your app is a plain OAuth2 client that only needs an access token:
+
+```typescript
+// Request authorization — omit "openid" from scope
+const authUrl = new URL('http://localhost:9090/auth');
+authUrl.searchParams.set('client_id', 'my-spa');
+authUrl.searchParams.set('response_type', 'code');
+authUrl.searchParams.set('redirect_uri', 'http://localhost:3000/callback');
+authUrl.searchParams.set('scope', 'profile email');  // no "openid"
+authUrl.searchParams.set('code_challenge', challenge);
+authUrl.searchParams.set('code_challenge_method', 'S256');
+```
+
+The token response will contain `access_token` and `token_type` but **no `id_token`**.
+
+### Client Credentials (Always Pure OAuth2)
+
+Machine-to-machine flows never involve a user, so they are always pure OAuth2:
+
+```bash
+curl -X POST http://localhost:9090/token \
+  -u my-backend:backend-secret \
+  -d 'grant_type=client_credentials&scope=read:users'
+```
+
+Response:
+
+```json
+{
+  "access_token": "...",
+  "token_type": "Bearer",
+  "expires_in": 3600
+}
+```
+
+No `id_token` is ever returned for client credentials grants.
+
+### Supported Flows
+
+| Flow | Client Type | Notes |
+|---|---|---|
+| Authorization Code + PKCE | Public (`my-spa`) | Include `openid` for OIDC, omit for pure OAuth2 |
+| Client Credentials | Confidential (`my-backend`) | Always pure OAuth2 |
 
 ## Default Users
 
